@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams, useParams } from "next/navigation";
 
 export default function NPSPage() {
@@ -10,21 +10,25 @@ export default function NPSPage() {
   const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
+  // Evita registrar o mesmo NPS duas vezes se o efeito rodar novamente.
+  const submitted = useRef(false);
 
   useEffect(() => {
+    if (submitted.current) return;
+    submitted.current = true;
+
     const handleNPS = async () => {
       try {
         const npsParam = params.nps as string;
-        const lojaParam = params.Loja as string;
+        const lojaParam = (params.Loja as string) ?? "";
         const source = searchParams.get("source") ?? "email";
-        console.log(`tipo ${source}`);
-        if (!npsParam || !lojaParam) {
-          throw new Error("Missing NPS or loja parameter");
-        }
 
+        if (!npsParam || !/^\d{1,2}$/.test(npsParam)) {
+          throw new Error("Nota inválida.");
+        }
         const parsedNps = Number.parseInt(npsParam, 10);
-        if (isNaN(parsedNps)) {
-          throw new Error(`Invalid NPS value: ${npsParam}`);
+        if (parsedNps < 0 || parsedNps > 10) {
+          throw new Error("Nota inválida.");
         }
 
         setNps(parsedNps);
@@ -36,29 +40,26 @@ export default function NPSPage() {
           body: JSON.stringify({ nps: parsedNps, loja: lojaParam, source }),
         });
 
-        if (!response.ok) {
-          const errorText = await response.text();
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || typeof data.token !== "string") {
           throw new Error(
-            `HTTP error! status: ${response.status}, message: ${errorText}`
+            typeof data.message === "string"
+              ? data.message
+              : "Não foi possível registrar sua nota."
           );
         }
 
-        const data = await response.json();
-        if (!data.surveyId) {
-          throw new Error("Survey ID not returned from API");
-        }
-
-        router.push(
-          `/?Id=${data.surveyId}&store=${encodeURIComponent(lojaParam)}`
+        router.replace(
+          `/?t=${encodeURIComponent(data.token)}&store=${encodeURIComponent(lojaParam)}`
         );
-      } catch (error) {
-        console.error("Erro ao processar o NPS:", error);
-        setError(error instanceof Error ? error.message : String(error));
+      } catch (err) {
+        console.error("Erro ao processar o NPS:", err);
+        setError(err instanceof Error ? err.message : "Erro desconhecido.");
       }
     };
 
     handleNPS();
-  }, [router, params]);
+  }, [router, params, searchParams]);
 
   if (error) {
     return (

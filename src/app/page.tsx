@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState } from "react";
 import {
   Card,
   CardContent,
@@ -26,24 +26,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { competitorsByLocation } from "@/data/competitors";
+import { aspects } from "@/data/aspects";
 import { CircleX, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-
-const aspects = [
-  "Preços em geral",
-  "Facilidade para encontrar/ler as etiquetas de preço",
-  "Disponibilidade dos produtos que costumo comprar",
-  "Qualidade dos produtos do setor de frutas, legumes e verduras",
-  "Tempo de espera no caixa",
-  "Atendimento de funcionários no caixa",
-  "Atendimento de funcionários na loja (atenção e disposição para ajudar)",
-  "Ambiente e climatização (temperatura) da loja",
-  "Os produtos estão bem-sinalizados com etiqueta de preço",
-  "Limpeza da loja",
-  "Limpeza do banheiro de cliente",
-];
 
 interface DialogState {
   isOpen: boolean;
@@ -55,13 +42,16 @@ interface DialogState {
 function Home() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const surveyId = searchParams.get("Id");
+  const surveyToken = searchParams.get("t");
   const storeFromUrl = searchParams.get("store");
   const [aspectRatings, setAspectRatings] = useState<Record<string, string>>(
     {}
   );
-  const [selectedStore, setSelectedStore] = useState(storeFromUrl || "");
-  const [competitors, setCompetitors] = useState<string[]>([]);
+  // Só aceita lojas cadastradas ("loja" é o marcador de "sem loja" nos links).
+  const validStore = (store: string | null) =>
+    store && Object.hasOwn(competitorsByLocation, store) ? store : "";
+
+  const [selectedStore, setSelectedStore] = useState(validStore(storeFromUrl));
   const [selectedCompetitor, setSelectedCompetitor] = useState("");
   const [priceComparison, setPriceComparison] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -72,20 +62,21 @@ function Home() {
     isError: false,
   });
 
-  useEffect(() => {
-    if (selectedStore) {
-      setCompetitors(competitorsByLocation[selectedStore] || []);
-    } else {
-      setCompetitors([]);
-    }
+  // Se a loja da URL mudar com a página aberta, sincroniza durante a renderização
+  // (padrão recomendado pelo React em vez de setState dentro de useEffect).
+  const [prevStoreFromUrl, setPrevStoreFromUrl] = useState(storeFromUrl);
+  if (storeFromUrl !== prevStoreFromUrl) {
+    setPrevStoreFromUrl(storeFromUrl);
+    setSelectedStore(validStore(storeFromUrl));
     setSelectedCompetitor("");
-  }, [selectedStore]);
+  }
 
-  useEffect(() => {
-    if (storeFromUrl) {
-      setSelectedStore(storeFromUrl);
-    }
-  }, [storeFromUrl]);
+  const competitors = selectedStore ? competitorsByLocation[selectedStore] : [];
+
+  const handleStoreChange = (store: string) => {
+    setSelectedStore(validStore(store));
+    setSelectedCompetitor("");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +91,7 @@ function Home() {
     }
     try {
       const surveyData = {
-        surveyId,
+        token: surveyToken,
         aspectRatings,
         selectedStore,
         selectedCompetitor,
@@ -146,7 +137,6 @@ function Home() {
         isOpen: true,
         title: "Erro",
         message: errorMessage,
-        // "Ocorreu um erro ao enviar a pesquisa. Por favor, tente novamente.",
         isError: true,
       });
     }
@@ -226,7 +216,7 @@ function Home() {
                 Selecione uma unidade <span className="text-red-500">*</span>
               </Label>
               <Select
-                onValueChange={setSelectedStore}
+                onValueChange={handleStoreChange}
                 value={selectedStore}
                 required
               >
@@ -298,6 +288,7 @@ function Home() {
               </Label>
               <Textarea
                 id="feedback"
+                maxLength={5000}
                 placeholder="Seu feedback é muito importante para nós"
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
