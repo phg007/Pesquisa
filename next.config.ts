@@ -33,6 +33,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // Junto com o revalidate de 1 hora do layout, gera
+  // "s-maxage=3600, stale-while-revalidate=3600": a CDN não serve uma página
+  // com mais de 2 horas.
+  expireTime: 7200,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
